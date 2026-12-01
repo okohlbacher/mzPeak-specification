@@ -1,13 +1,17 @@
 # Chunked Layout
 
 The **chunked layout** treats one array — which must be sorted — as the "main"
-axis, cutting it into chunks of a fixed size along that coordinate space (for
-example steps of 50 m/z) and taking the same segments from the parallel arrays.
+axis, cutting it into non-overlapping chunks along that coordinate space, typically of a
+fixed width (for example steps of 50 m/z; see [Splitting data into chunks](#splitting-data-into-chunks)) and taking the same segments from the parallel arrays.
 The main axis chunks' start, end, and a repeated index are recorded as columns;
 each array may then be stored as-is or with an opaque transform (delta encoding,
 Numpress, …). The start/end interval permits granular random access along *both*
 the main axis and the source index. The top-level schema node is named `chunk`,
-and the entity index column **MUST** be its first column.
+and the entity index column [MUST]{class="must-chip"} be its first column.
+
+All rows belonging to the same entity [MUST]{class="must-chip"} be contiguous, in ascending order of
+chunk starting coordinate. As with the [point layout](point-layout.md), the
+entity index column [MUST]{class="must-chip"} be stored in ascending order.
 
 <div class="mzp-figure" markdown>
 <img src="../../assets/img/chunked_layout.svg" alt="Chunked-layout schema: a top-level chunk group holding spectrum_index, mz_chunk_start and mz_chunk_end bounds, an encoded mz_chunk_values list, a chunk_encoding column, and an intensity list, with one table row per chunk." height="520"/>
@@ -22,13 +26,13 @@ and the entity index column **MUST** be its first column.
     </tr>
   </thead>
   <tbody>
-    <tr><td>1</td><td>200</td><td>250</td><td>[0.0013, …, 0.0013]</td><td>MS:1003089</td><td>[…]</td></tr>
-    <tr><td>1</td><td>250</td><td>300</td><td>[0.0014, …, 0.0014]</td><td>MS:1003089</td><td>[…]</td></tr>
-    <tr><td>1</td><td>500</td><td>550</td><td>[0.0014, …, 0.0015]</td><td>MS:1003089</td><td>[…]</td></tr>
+    <tr><td>1</td><td>200.012</td><td>249.982</td><td>[0.0013, …, 0.0013]</td><td>MS:1003089</td><td>[…]</td></tr>
+    <tr><td>1</td><td>250.015</td><td>300.012</td><td>[0.0014, …, 0.0014]</td><td>MS:1003089</td><td>[…]</td></tr>
+    <tr><td>1</td><td>500.3</td><td>548.82</td><td>[0.0014, …, 0.0015]</td><td>MS:1003089</td><td>[…]</td></tr>
     <tr><td>…</td><td>…</td><td>…</td><td>…</td><td>…</td><td>…</td></tr>
-    <tr><td>2</td><td>200</td><td>250</td><td>[0.0013, …, 0.0013]</td><td>MS:1003089</td><td>[…]</td></tr>
-    <tr><td>2</td><td>350</td><td>400</td><td>[0.0014, …, 0.0014]</td><td>MS:1003089</td><td>[…]</td></tr>
-    <tr><td>2</td><td>400</td><td>450</td><td>[0.0013, …, 0.0014]</td><td>MS:1003089</td><td>[…]</td></tr>
+    <tr><td>2</td><td>200.013</td><td>250.01</td><td>[0.0013, …, 0.0013]</td><td>MS:1003089</td><td>[…]</td></tr>
+    <tr><td>2</td><td>350.001</td><td>399.99</td><td>[0.0014, …, 0.0014]</td><td>MS:1003089</td><td>[…]</td></tr>
+    <tr><td>2</td><td>400.01</td><td>450</td><td>[0.0013, …, 0.0014]</td><td>MS:1003089</td><td>[…]</td></tr>
   </tbody>
 </table>
 
@@ -40,29 +44,26 @@ so they can be byte-shuffled for further compression.
 
 ## Column naming rules
 
+For consistency throughout this section, the token `<array_name>` is used to refer to the column name
+for this array excluding the `prefix` in the `path`. For instance `chunk.mean_drift_time` would use
+`mean_drift_time` for `<array_name>`.
+
 1. **`<entity_type>_index`** (integer) — the index key for the entity this chunk
    belongs to.
-2. **`<array_name>_chunk_start`** (float64) — the first coordinate value in the
-   chunk, inclusive. Its array-index `buffer_format` **MUST** be `chunk_start`.
-3. **`<array_name>_chunk_end`** (float64) — the last coordinate value in the
-   chunk, exclusive. Its array-index `buffer_format` **MUST** be `chunk_end`.
+2. **`<array_name>_chunk_start`** (same type as the coordinate array) — the first coordinate value in the
+   chunk, inclusive. Its array-index `buffer_format` [MUST]{class="must-chip"} be `chunk_start`.
+3. **`<array_name>_chunk_end`** (same type as the coordinate array) — the last coordinate value in the
+   chunk, inclusive. Its array-index `buffer_format` [MUST]{class="must-chip"} be `chunk_end`.
 4. **`<array_name>_chunk_values`** (list) — the encoded coordinates from
    `array_name` according to `chunk_encoding`. Its array-index `buffer_format`
-   **MUST** be `chunk_values`.
-5. **`chunk_encoding`** (CURIE) — how `<array_name>_chunk_values` were encoded;
+   [MUST]{class="must-chip"} be `chunk_values`.
+5. **`chunk_encoding`** (CURIE string) — how `<array_name>_chunk_values` were encoded;
    see [Chunk encodings](#chunk-encodings). Its array-index `buffer_format`
-   **MUST** be `chunk_encoding`.
+   [MUST]{class="must-chip"} be `chunk_encoding`.
 
 All other columns are expected to be `list` arrays whose names are simply their
 `array_name` (with `buffer_format` `chunk_secondary`), or surrogate arrays with
 `buffer_format` `chunk_transform`.
-
-## Parallel time index
-
-In addition to the `<entity_type>_index` column, the writer *MAY* include a parallel
-`<entity_type>_time` column which **MUST** store the [scan start time](http://purl.obolibrary.org/obo/MS_1000016)
-associated with that entity, stored as a scalar float64. This applies naturally to mass spectra, but is redundant
-for chromatograms or traces. This column is not part of the array index.
 
 ## Splitting data into chunks
 
@@ -94,7 +95,7 @@ efficiency.
             else:
                 i += 1
 
-        # If we never found a non-null position, just return a single chunk
+        # If a non-null position is never found, just return a single chunk
         if start is None:
             return [(0, n)]
 
@@ -136,7 +137,16 @@ efficiency.
 ??? info "Multi-dimensional chunking postponed for the future"
     Currently, chunking is only permitted in one dimension, the added complexity of chunking in multiple dimensions was not deemed necessary *yet*. Current instruments do not produce large enough and dense enough ion mobility dimensions to rival the m/z dimension for compression difficulty.
 
-    There may come a time when we have high enough density that it becomes worthwhile to support by adding additional `chunk_start`, `chunk_end`, chunk_encoding`, and `chunk_values` columns. If you believe you have a use case, let us know!
+    There may come a time when data density is high enough that it becomes worthwhile to support by adding additional `chunk_start`, `chunk_end`, `chunk_encoding`, and `chunk_values` columns.
+
+<figure class="mzp-figure wide">
+    <img src="../../assets/img/chunking_process.svg" alt="The process of cutting the data array into chunks"/>
+</figure>
+
+When a chunk starts or ends on a `null`, use the nearest non-`null` value in the chunk for that boundary coordinate. If a chunk encoding
+indicates that the start point is not included in the `chunk_values` array, it refers specifically to the value used for `chunk_start`. In this
+case, seeing a `chunk_values` array that starts with a `null` indicates to the reader that the `chunk_start` is the *second* value in the array
+since there [MUST NOT]{class=must-chip} be a run of more than two `null`s and the chunking algorithm splits null pairs at boundaries.
 
 ## Chunk encodings
 
@@ -146,21 +156,24 @@ efficiency.
 
 When storing centroids, or sparse data that are not similarly spaced but still wanting the chunked layout,
 no special encoding of the chunk values is necessary. Values within each chunk are written as-is to the
-chunk-values array. This does not improve compressibility, but it keeps a consistent schema for other
+`chunk_values` array. This does not improve compressibility, but it keeps a consistent schema for other
 entries that *would* benefit from a different encoding.
 
 !!! note
-    The start point is *excluded* from the chunk-values array.
+    The start point is *excluded* from the `chunk_values` array. `chunk_start` [MUST]{class="must-chip"} equal the first
+    coordinate in the chunk, and readers [MUST]{class="must-chip"} copy it from the `chunk_start` column.
 
 ### Delta encoding
 
 > Chunk-encoding CV term: [`MS:1003089` — truncation, delta prediction and zlib compression](http://purl.obolibrary.org/obo/MS_1003089)
 
-When data lie on a locally (*almost*) uniform grid using 64-bit floats,
-compression improves by computing a delta encoding of the coordinates.
+When data lie on a locally (*almost*) uniform grid using 64-bit floats, compression improves by computing a delta
+encoding of the coordinates. While the same encoding *could* be done on 32-bit floats, it [SHOULD NOT]{class="should-chip"} be done as
+the loss of precision is substantial.
 
 !!! note
-    The start point is *excluded* from the chunk-values array.
+    The start point is *excluded* from the `chunk_values` array. `chunk_start` [MUST]{class="must-chip"} equal the first
+    coordinate in the chunk, and readers [MUST]{class="must-chip"} copy it from the `chunk_start` column.
 
 ??? example "Python — null-aware delta encode/decode"
     ```python
@@ -226,23 +239,26 @@ compression improves by computing a delta encoding of the coordinates.
 This uses the MS-Numpress linear-prediction method
 ([10.1074/mcp.O114.037879](https://www.mcponline.org/article/S1535-9476(20)33083-8/fulltext))
 to compress the chunk values as raw bytes. Numpress produces a buffer of an
-8-byte fixed point, a 4-byte value 0, a 4-byte value 1, and then 2-byte residuals
-for all subsequent values. The array is therefore, by definition, not align-able
+8-byte fixed point, a 4-byte value 0, a 4-byte value 1, and then a variable number of half-byte
+residuals for all subsequent values. The array is therefore, by definition, not align-able
 to a 4- or 8-byte type. It also has no concept of nullity, which makes it
 **incompatible with [null marking](signal-data.md#null-marking)**.
 
 To store Numpress-linear-encoded arrays, an extra column
 `<array_name>_numpress_linear_bytes` is added alongside the
 `<array_name>_chunk_values` column. It is a list of byte arrays
-(`large_list<u8>` in Arrow parlance — **not** `large_binary`; see the
-[discussion of string-type "optimization"](https://arrow.apache.org/docs/format/Intro.html#variable-length-binary-and-string)).
-Its array-index entry **MUST** have `buffer_format` `chunk_transform` and the
+(`list<uint8>` in Arrow parlance — **not** `binary`; see the
+[discussion of string-type optimization](https://arrow.apache.org/docs/format/Intro.html#variable-length-binary-and-string)).
+Its array-index entry [MUST]{class="must-chip"} have `buffer_format` `chunk_transform` and the
 same array type, array name, data type, unit, and data-processing ID as the
-`_chunk_values` column. The `transform` field **MUST** be `MS:1002312`.
+`_chunk_values` column. The `transform` field [MUST]{class="must-chip"} be `MS:1002312`. The
+`_chunk_values` column for rows with its main axis encoded with MS-Numpress linear encoding
+[MUST]{class=must-chip} be an empty list.
 
 !!! note
-    The start point is *included* in the chunk-values array — it is a specific
-    component of the Numpress-encoded bytes.
+    The start point is *included* in the encoded values array, it is a specific
+    component of the Numpress-encoded bytes. The `chunk_start` column [MUST]{class="must-chip"} still
+    contain this value.
 
 !!! warning
     MS-Numpress linear encoding prevents Parquet encodings from helping to make
@@ -257,10 +273,10 @@ This uses a pluggable coordinate model that maps *real* value to and from unsign
 a pair of equations and a set of grid parameters. To store grid-encoded arrays for the chunk dimension, an
 extra column group `<array_name>_grid` is added. Like in the [Numpress linear encoding](#numpress-linear-encoding)
 case, the `<array_name>_chunk_values` column is populated with an empty list when the chunked dimension is
-grid-encoded. The array index entry for `<array_name>_grid` column **MUST** have `buffer_format` `chunk_transform` and
+grid-encoded. The array index entry for `<array_name>_grid` column [MUST]{class="must-chip"} have `buffer_format` `chunk_transform` and
 the same array type, array name, data type, unit, and data-processing ID as the `_chunk_values` column, and the
-`transform` field **MUST** be `MS:1003826`. The grid encoding is **incompatible with [null marking](signal-data.
-md#null-marking)** as to avoid the complication of stacking encodings. A parallel intensity array may still be null marked.
+`transform` field [MUST]{class="must-chip"} be `MS:1003826`. The grid encoding is **incompatible with [null marking](signal-data.md#null-marking)**
+as to avoid the complication of stacking encodings. A parallel intensity array may still be null marked.
 Other arrays may be grid encoded using the same methods described here, such as an IM-MS spectrum's ion mobility array, if
 desirable. In this case the array index entry should either define the data type, unit and array type for the column,
 or copy from another column defining the same array type. Only one distinction is made in the encoding of the grid indices,
@@ -284,29 +300,35 @@ optional group <array_name>_grid {
 
 The `grid_type` column in the group is a string that contains the CV term CURIE for the model type deriving
 from `MS:1003822|grid coordinate interpolation`, telling the reader how to use the other columns.  Currently,
-there are two "open" grid model types, [`MS:1003824|linear grid interpolation`](http://purl.obolibrary.org/obo/MS_1003824)
-which uses a scaled simple least squares model and [`MS:1003825|square root grid interpolation`](http://purl.obolibrary.org/obo/MS_1003825)
+there are two "open" grid model types, [`MS:1003824|linear grid interpolation parameters`](http://purl.obolibrary.org/obo/MS_1003824)
+which uses a scaled simple least squares model and [`MS:1003825|square root grid interpolation parameters`](http://purl.obolibrary.org/obo/MS_1003825)
 which does the same, but using the square root of real coordinates. The latter is a better theoretical fit for
 time-of-flight mass analyzers, though it often lacks essential parameters from the hardware to be as accurate as
 vendor proprietary models. There are provisions for adding vendor models or approximations of them to the
 vocabulary.
 
 The `parameters` column is a list of 64-bit floats that will be used to parameterize the grid model. The
-order they are written is given by `grid_type`'s definition. The number of parameters *MAY* vary within rows of the
+order they are written is given by `grid_type`'s definition. The number of parameters [MAY]{class="may-chip"} vary within rows of the
 same `grid_type` if the model permits it, and is expected to vary between different `grid_type` models in general.
-These parameters are used in index/coordinate conversion.
+These parameters are used in index/coordinate conversion. The `grid_type`'s term definition [MUST]{class="must-chip"} provide clear
+explanation for parameter packing order, and at least directions on where to find the conversion equation definitions.
 
-The `indices` column is a list of 32-bit (unsigned) integers that are mapped to the real 64-bit float coordinates
+The `indices` column is a list of 32-bit unsigned integers that are mapped to the real 64-bit float coordinates
 being encoded. These are produced for writing by using the grid model to convert real-valued coordinates *to* grid
 indices. When reading, the grid model is used to convert *from* indices back to their equivalent real-valued
 coordinates. It is possible that for some proprietary grids, only the *from* index conversion is publicly available,
-or an approximation thereof. Whether the grid encodes the chunk dimension or not, the starting grid index **MUST** be
-included in the `indices` column's array. The chunk dimension's `indices` column **MUST** be delta-encoded, this is
-done to improve compressibility of a sorted array of indices.
+or an approximation thereof. Whether the grid encodes the chunk dimension or not, the starting grid index [MUST]{class="must-chip"} be
+included in the `indices` column's array. The chunk dimension's `indices` column [MUST]{class="must-chip"} be delta-encoded: its first element is the absolute
+starting grid index and each following element is the difference to the previous index. This improves the compressibility of a sorted
+array of indices. Secondary arrays [MUST NOT]{class="must-not-chip"} be delta-encoded: they are not sorted, indices use
+unsigned storage, and negative deltas would not compress better than the absolute values. The indices use 32-bit
+integers because this provides an immediate reduction in size vs. 64-bit floats, and 2<sup>32</sup>-1 should be sufficient resolution to cover the
+real domain accurately. If it is not possible to accurately represent the data within 32 bits, the writer [SHOULD]{class="should-chip"}
+fall back to another encoding.
 
 It must be noted that *unless* using a vendor-defined encoding, this is likely to be a lossy transformation.
-The user **SHOULD** be able to set an error threshold for using the grid encodings. A model that would have errors
-exceeding the given threshold **SHOULD** fall back to use a different encoding. The linear grid can be
+The user [SHOULD]{class="should-chip"} be able to set an error threshold for using the grid encodings. A model that would have errors
+exceeding the given threshold [SHOULD]{class="should-chip"} fall back to use a different encoding. The linear grid can be
 an order of magnitude less accurate than `MS-Numpress linear prediction` on profile data, but 30% smaller when
 both are Zstandard compressed. On time-of-flight mass analyzers, the square root grid is marginally less accurate but
 often produces better compression, 50% smaller than `MS-Numpress linear prediction` on the same profile data. This is
@@ -318,18 +340,18 @@ prediction` while still being smaller.
 
 - The `grid_type` column should be encoded using `RLE_DICTIONARY`, the default behavior
 - The `parameters` column's bit-level will vary from model to model, `RLE_DICTIONARY` is usually best still.
-- The `indices` column, benefits from `BYTE_STREAM_SPLIT` most of the time, at least for the sorted dimension. However, when one index in particular dominates the result, such as when delta encoding profile data with consistent spacing or repeated values, `RLE_DICTIONARY` may still outperform it be a large margin.
+- The `indices` column, benefits from `BYTE_STREAM_SPLIT` most of the time, at least for the sorted dimension. However, when one index in particular dominates the result, such as when delta encoding profile data with consistent spacing or repeated values, `RLE_DICTIONARY` may still outperform it by a large margin.
 
-TODO: Collect a larger corpus of data to plot this accuracy claim.
+<!-- TODO: Collect a larger corpus of data to plot this accuracy claim. -->
 
 ??? example "A worked example"
 
-    The equations for [`MS:1003824|linear grid interpolation`](http://purl.obolibrary.org/obo/MS_1003824) are given
-    with coefficients intercept $a$, slope $b$ and scale $s$:
+    The equations for [`MS:1003824|linear grid interpolation parameters`](http://purl.obolibrary.org/obo/MS_1003824) are given
+    with coefficients intercept $a$, slope $b$ and scale $c$ stored as `[b, a, c]` as in the definition MS:1003824:
 
-    *from index*: $f(i) = (a + b × i)×(1/s)$
+    *from index*: $f(i) = (a + b × i)×(1/c)$
 
-    *to index*: $g(v) = (v × s - a)×(1/b)$
+    *to index*: $g(v) = (v × c - a)×(1/b)$
 
     or in Python
 
@@ -357,10 +379,11 @@ TODO: Collect a larger corpus of data to plot this accuracy claim.
     ```
 
 
-    Given $a=95.0$, $b=3.75e-7$ and $s=1.0$ we can compute the index `2190583200` maps to the coordinate `916.4687` using
-    the *from index* equation, $(95.0 + 2190583200×3.75e-7)×(1/1)$. Conversely, the *to index* equation, $(916.4687×1 - 95.0)/3.75e-7$.
+    Given $a=95.0$, $b=3.75e-7$ and $c=1.0$ the index `2190583200` maps to the coordinate `916.4687` using
+    the *from index* equation, $(95.0 + 2190583200×3.75e-7)×(1/1)$. Conversely, the *to index* equation, $(916.4687×1 - 95.0)/3.75e-7$
+    translates to the floating point number `2190583200.0` and truncates to the integer `2190583200`, reversing the transformation.
 
-    The model [`MS:1003824|linear grid interpolation`](http://purl.obolibrary.org/obo/MS_1003824) can be learned from the raw
+    The model [`MS:1003824|linear grid interpolation parameters`](http://purl.obolibrary.org/obo/MS_1003824) can be learned from the raw
     data directly using simple linear regression:
 
     ```python
@@ -391,39 +414,48 @@ TODO: Collect a larger corpus of data to plot this accuracy claim.
 
 ## Opaque array transforms for *other* dimensions
 
-Sometimes we prefer to store data in arrays other than the main axis loss-ily in non-uniform, unaligned, or otherwise
-non-standard types that have no physical representation in Parquet. MS-Numpress's
+Sometimes a user would prefer to store data in arrays other than the main axis lossy, in non-uniform,
+unaligned, or otherwise non-standard types that have no physical representation in Parquet. MS-Numpress's
 short logged float (SLOF) and positive-integer encodings are good examples. While
 Numpress-linear handles the coordinate dimension, opaque transforms can also
 encode the *secondary* arrays in chunks. These columns are recorded in the array
 index with `buffer_format` `chunk_transform`, and the `transform` field is the
 CURIE for the relevant method — for example
 [`MS:1002314`](http://purl.obolibrary.org/obo/MS_1002314) for MS-Numpress SLOF.
-The column's physical type **MUST** be a list of byte arrays, though the type in
-the array index **MUST** be the *decoded* array's real type. Column names
-**SHOULD** be of the form `<array_name>_<transform_name>_bytes`, e.g.
+The column's physical type [MUST]{class="must-chip"} be a list of byte (`list<uint8>`) arrays, though the type in
+the array index [MUST]{class="must-chip"} be the *decoded* array's real type. Column names
+[SHOULD]{class="should-chip"} be of the form `<array_name>_<transform_name>_bytes`, e.g.
 `intensity_numpress_slof_bytes`.
 
 ??? question "Transform name or accession code?"
-    We use a human readable name here, but it is not obviously stable. We could embed a CURIE in the column name like [MS_1002314](http://purl.obolibrary.org/obo/MS_1002314) instead for `intensity_MS_1002314_bytes`, but this is unnecessarily cryptic when the source of truth is the [array index](./signal-data.md#the-array-index)
+    mzPeak uses a human readable name here, but it is not obviously stable. mzPeak could embed a CURIE in
+    the column name like [MS_1002314](http://purl.obolibrary.org/obo/MS_1002314) instead for `intensity_MS_1002314_bytes`,
+    but this is unnecessarily cryptic when the source of truth is the [array index](./signal-data.md#the-array-index)
 
 ### Opaque transforms and the array index
 
-When *writing* a file with an opaque transform on a column, the writer **MUST** ensure
+When *writing* a file with an opaque transform on a column, the writer [MUST]{class="must-chip"} ensure
 that the necessary additional column to store the transformed value is present in the schema.
-If the writer expects the untransformed column to be present as well, this column **SHOULD**
-be present, and it **MUST** the `<array_name>_chunk_values` column must always be present in
-the schema. There **MUST** be an array index entry for each column. The transformed array index
-entry **MUST** set the appropriate CURIE in the `.transform` field, and the untransformed array
-entry is left `null`. Non-opaque transforms like null marking do not require this extra step.
+If the writer expects the untransformed column to be present as well, this column [SHOULD]{class="should-chip"}
+be written, and the rules for [buffer priority](signal-data.md#buffer-priority-and-naming) applied.
+There [MUST]{class="must-chip"} be an array index entry for each column. The transformed array index
+entry [MUST]{class="must-chip"} set the appropriate CURIE in the `.transform` field, and the untransformed array
+entry is left empty. Non-opaque transforms like null marking do not require this extra step. When more than one alternative
+`chunk_transform` column is available, only one [SHOULD]{class="should-chip"} contain a non-empty, non-null value.
 
 ## Encoding Strategies Quick Reference
 
-![](../assets/img/chunk_encoding_processes.svg){: .panel-image }
+<figure id="chunk-encoding-quick-reference" class="mzp-figure wide" markdown>
+![A quick reference diagram of encoding arrays in the chunked layout](../assets/img/chunk_encoding_processes.svg){: .panel-image }
+<figcaption>The way information flows from a raw array through the various chunk encoding processes after partitioning</figcaption>
+</figure>
 
 ## Decoding Strategies Quick Reference
 
-![](../assets/img/chunk_decoding_processes.svg){: .panel-image }
+<figure id="chunk-decoding-quick-reference" class="mzp-figure wide" markdown>
+![A quick reference diagram of decoding arrays in the chunked layout](../assets/img/chunk_decoding_processes.svg){: .panel-image }
+<figcaption>The steps to decoding each type of chunk encoding</figcaption>
+</figure>
 
 ## Reading a single entry from the chunked layout
 
@@ -432,15 +464,18 @@ To read a single entry (spectrum, chromatogram, …) stored in chunks:
 0. Identify which columns are annotated as `chunk_start`, `chunk_end`,
    `chunk_encoding`, and `chunk_values` in the
    [array index](signal-data.md#the-array-index). The `<entity_type>_index`
-   column **MUST** be the first column in the table, so it always has index 0.
+   column [MUST]{class="must-chip"} be the first column in the table, so it always has index 0.
 1. Find the row group containing the entry's index value via the row-group
    metadata. Optionally, if the page index is available, find the row ranges of
    the pages that contain that index.
 2. Read the selected row group (or page row range) and filter to rows whose
    `<entity_type>_index` equals the entry's index.
 3. Process each selected row, decoding its `chunk_values` according to
-   `chunk_encoding` and any `transform` in the array index.
+   `chunk_encoding` and any `transform` in the array index, including both
+   decoding null marking using information from the metadata table like the
+   coordinate spacing model or opaque transforms stored in additional columns
+   like Numpress linear encoding.
 4. Unpack the `chunk_secondary` columns and apply any transforms, accumulating
-   each column's arrays across rows. Some transforms require additional information from the entity's metadata table.
+   each column's arrays across rows.
 5. If the entry has additional [auxiliary arrays](auxiliary-arrays.md), read and
    decode them from the metadata table.

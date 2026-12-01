@@ -1,8 +1,8 @@
 site_name: mzPeak Specification
 site_description: >-
-  The mzPeak file format — a next-generation open standard for storing mass
+  The mzPeak file format: a next-generation open standard for storing mass
   spectrometry spectra, chromatograms, and instrument metadata, built on Apache
-  Parquet. A HUPO-PSI recommendation.
+  Parquet. A working draft intended for the HUPO-PSI Document Process.
 site_author: HUPO-PSI Mass Spectrometry and Proteomics Informatics Working Groups
 site_url: https://hupo-psi.github.io/mzPeak-specification/
 
@@ -12,7 +12,7 @@ edit_uri: edit/main/docs/
 
 copyright: >-
   Copyright &copy; 2026 HUPO Proteomics Standards Initiative (PSI) &mdash;
-  released under <a href="https://creativecommons.org/licenses/by-nd/4.0/">CC-BY-ND 4.0</a>
+  released under <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>
 
 theme:
   name: material
@@ -65,6 +65,10 @@ theme:
 extra_css:
   - stylesheets/extra.css
 
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+
 extra:
   status:
     draft: Draft
@@ -86,7 +90,7 @@ markdown_extensions:
   - tables
   - toc:
       permalink: true
-      toc_depth: 3
+      toc_depth: 5
   - pymdownx.arithmatex:
       generic: true
   - pymdownx.betterem
@@ -110,30 +114,38 @@ markdown_extensions:
   - pymdownx.tabbed:
       alternate_style: true
   - pymdownx.tilde
+  - pymdownx.bracketspan
 
 plugins:
   - search
   - enumerate-headings:
-      toc_depth: 3                 # number down to 1.1.1, matching the existing TOC depth
+      toc_depth: 5                 # number down to 1.1.1, matching the existing TOC depth
       strict: false                # don't fail the --strict build on pages that skip a heading level
       increment_across_pages: true # continuous numbering in nav order (each page = next top-level section)
       exclude:
         - index.md                 # the hero/abstract home page is not "Section 1"
-  # - exporter:
-  #     formats:
-  #       pdf:
-  #         # enabled: !ENV [MKDOCS_EXPORTER_PDF, true]
-  #         enabled: false
-  #         concurrency: 8
-  #         # stylesheets:
-  #         #   - resources/stylesheets/pdf.scss
-  #         # covers:
-  #         #   front: resources/templates/covers/front.html.j2
-  #         #   back: resources/templates/covers/back.html.j2
-  #         aggregator:
-  #           enabled: true
-  #           output: document.pdf
-  #           covers: all
+  - print-site:
+      add_to_navigation: false
+      print_page_title: 'Print Site'
+      print_page_basename: 'print_page'
+      add_print_site_banner: true
+      # Table of contents
+      add_table_of_contents: true
+      toc_title: 'Table of Contents'
+      toc_depth: 5
+      # Content-related
+      add_full_urls: false
+      enumerate_headings: true
+      enumerate_figures: true
+      add_cover_page: true
+      cover_page_template: ""
+      path_to_pdf: "to_pdf"
+      include_css: true
+      enabled: true
+      exclude:
+        - index.md
+        - implementations.md
+        - tools.md
 
 nav:
   - Home: index.md
@@ -171,6 +183,7 @@ nav:
       - Spectra: schemas/spectra.md
       - Chromatograms: schemas/chromatograms.md
       - Wavelength Spectra: schemas/wavelength-spectra.md
+      - Provenance: schemas/provenance.md
   - Conformance: conformance.md
   - Imaging Profile: profiles/imaging.md
   - Implementations: implementations.md

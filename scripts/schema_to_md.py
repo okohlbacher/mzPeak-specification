@@ -10,7 +10,7 @@ from urllib.request import urlopen
 
 def resolve_ref(ref: str, root: dict) -> dict:
     if not ref.startswith("#"):
-        return {"description": f"External reference: `{ref}`"}
+        return {"description": f"External reference: {ref}"}
     parts = ref.lstrip("#").lstrip("/").split("/")
     node = root
     for part in parts:
@@ -52,7 +52,13 @@ def fmt_examples(examples: list) -> str:
     return ", ".join(f"`{json.dumps(e)}`" for e in examples)
 
 def _mklink(mat):
-    return f'<{mat.group(1)}>'
+    text = link = mat.group(1)
+    if link.startswith("https://raw.githubusercontent.com/HUPO-PSI/mzPeak-specification/refs/heads/main/schema/"):
+        text = link.replace(
+            "https://raw.githubusercontent.com/HUPO-PSI/mzPeak-specification/refs/heads/main/schema/",
+            ""
+        )
+    return f'[{text}]({link})'
 
 def detect_link(text: str):
     return re.sub(r"(?<!\()(http(?:s)?://\S+)", _mklink, text)
@@ -72,7 +78,7 @@ def render_properties(schema: dict, root: dict, level: int) -> list[str]:
     ]
     for name, prop in properties.items():
         resolved = resolve_ref(prop["$ref"], root) if "$ref" in prop else prop
-        req = "Yes" if name in required else "&nbsp;"
+        req = "Yes" if name in required else "No"
         desc = detect_link(resolved.get("description", "&nbsp;").replace("\n", " "))
         lines.append(f"| `{name}` | {type_str(prop, root)} | {req} | {desc} |")
     lines.append("")
@@ -184,15 +190,21 @@ def main():
     parser.add_argument(
         "schema", type=Path, help="Path to the JSON Schema file", nargs="+"
     )
+    parser.add_argument('--force', action='store_true', help="Ignore the timestamp when overwriting")
     args = parser.parse_args()
     outfh = None
     if args.output:
+        if Path(args.output).exists():
+            out_stat = Path(args.output).stat()
+            schema_stat = Path(args.schema[0]).stat()
+            if schema_stat.st_mtime <= out_stat.st_mtime and not args.force:
+                print(f"Schema last modified at time {schema_stat.st_mtime}, rendered at time {out_stat.st_mtime}, skipping")
+                return 0
         outfh: FileIO = args.output.open("wt")
     for schema_path in args.schema:
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
         md = schema_to_markdown(schema)
         if outfh:
-            outfh.write(f"<!-- Automatically generated from {schema_path} ->\n\n")
             outfh.write(md)
             print(f"Written to {args.output}")
         else:

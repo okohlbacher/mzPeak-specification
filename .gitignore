@@ -9,3 +9,5 @@ index.html
 .cache/
 __pycache__/
 *.pyc
+*.bkp
+node_modules
