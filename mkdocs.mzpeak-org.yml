@@ -6,10 +6,14 @@
 #     sitemap, and the OG preview-image base in overrides/main.html)
 #   - extra.mzpeak_org_embed → turns on the "← mzpeak.org" back-link banner
 #     (inert in the canonical build, where the flag is absent)
+#   - extra.version → parallel versioned drafts under /spec/<id>/ (see
+#     ../deploy-spec.sh). Material reads /spec/versions.json at view time and
+#     shows the "deprecated" banners (overrides/main.html) on every version not
+#     aliased "latest", so older builds never need rebuilding.
 #
-# Build:  mkdocs build -f mkdocs.mzpeak-org.yml -d <out>/spec --strict
+# Build:  deploy-spec.sh sets SPEC_SITE_URL / SPEC_VERSION_TITLE per version.
 INHERIT: mkdocs.yml
-site_url: https://www.mzpeak.org/spec/
+site_url: !ENV [SPEC_SITE_URL, 'https://www.mzpeak.org/spec/']
 # Embedded under the all-light mzpeak.org site: drop the dark-mode toggle so /spec
 # is light-only and matches the marketing site (replaces the inherited 2-entry palette).
 theme:
@@ -19,3 +23,6 @@ theme:
       accent: indigo
 extra:
   mzpeak_org_embed: true
+  spec_version_title: !ENV [SPEC_VERSION_TITLE, '0.9 (Draft)']
+  version:
+    provider: mike

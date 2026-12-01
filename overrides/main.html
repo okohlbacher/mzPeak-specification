@@ -7,7 +7,53 @@
 {% block announce %}
   {% if config.extra.mzpeak_org_embed %}
     <a href="https://www.mzpeak.org/" style="color: inherit; font-weight: 600;">&larr; mzpeak.org</a>
-    &nbsp;&middot;&nbsp; mzPeak Specification — Version&nbsp;0.9 (Draft)
+    &nbsp;&middot;&nbsp; mzPeak Specification — Version&nbsp;{{ config.extra.spec_version_title }}
+  {% endif %}
+{% endblock %}
+
+<!-- Versioned drafts on mzpeak.org (/spec/<id>/). Material unhides every
+     data-md-component="outdated" element when this build's version is not the
+     one aliased "latest" in ../versions.json, a file read at view time, so a
+     superseded draft starts showing both notices as soon as a newer one is
+     published. The script below names the latest version in the link. -->
+{% macro mzp_outdated() %}
+  This version of the mzPeak specification is deprecated and has been superseded by
+  <a class="mzp-latest" href="{{ base_url }}/../latest/"><strong>the latest version</strong></a>.
+{% endmacro %}
+
+{% block outdated %}
+  {% if config.extra.mzpeak_org_embed %}{{ mzp_outdated() }}{% endif %}
+{% endblock %}
+
+{% block footer %}
+  {% if config.extra.mzpeak_org_embed %}
+    <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+      <aside class="md-banner md-banner--warning">
+        <div class="md-banner__inner md-grid md-typeset">{{ mzp_outdated() }}</div>
+      </aside>
+    </div>
+  {% endif %}
+  {{ super() }}
+{% endblock %}
+
+{% block scripts %}
+  {{ super() }}
+  {% if config.extra.mzpeak_org_embed %}
+    <script>
+      (function () {
+        var latest = fetch("{{ base_url }}/../versions.json")
+          .then(function (r) { return r.json() })
+          .then(function (vs) { return vs.find(function (v) { return v.aliases.indexOf("latest") > -1 }) })
+          .catch(function () {})
+        document$.subscribe(function () {
+          latest.then(function (v) {
+            if (v) document.querySelectorAll("a.mzp-latest strong").forEach(function (el) {
+              el.textContent = "version " + v.title
+            })
+          })
+        })
+      })()
+    </script>
   {% endif %}
 {% endblock %}
 
